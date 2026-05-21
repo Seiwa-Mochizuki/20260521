@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ライフラインチャート作成ツール</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg-color: #f3f4f6;
+            --card-bg: #ffffff;
+            --text-main: #111827;
+            --text-muted: #4b5563;
+            --border-color: #d1d5db;
+            --danger-color: #dc2626;
+            --danger-hover: #b91c1c;
+            --secondary-color: #4b5563;
+            --secondary-hover: #374151;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 16px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            text-align: center;
+            margin-bottom: 18px;
+            color: var(--text-main);
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 18px;
+        }
+
+        @media (min-width: 768px) {
+            .layout {
+                grid-template-columns: 280px 1fr;
+                align-items: start;
+            }
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 18px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            box-sizing: border-box;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 0.825rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 0.95rem;
+            background-color: #f9fafb;
+            position: relative;
+            z-index: 10;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            background-color: #fff;
+            box-shadow: 0 0 0 1px var(--primary-color);
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-bottom: 6px;
+            transition: background-color 0.2s;
+            position: relative;
+            z-index: 10;
+        }
+
+        button:hover { background-color: var(--primary-hover); }
+
+        .btn-secondary { background-color: var(--secondary-color); }
+        .btn-secondary:hover { background-color: var(--secondary-hover); }
+        .btn-edit { background-color: #d97706; }
+        .btn-edit:hover { background-color: #b45309; }
+        .btn-danger { background-color: #dc2626; }
+        .btn-danger:hover { background-color: #b91c1c; }
+
+        .button-group-small {
+            display: flex;
+            gap: 4px;
+            width: auto;
+        }
+
+        .button-group-small button {
+            width: auto;
+            padding: 6px 10px;
+            font-size: 0.75rem;
+            margin-bottom: 0;
+        }
+
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 420px;
+            margin-bottom: 24px;
+        }
+
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        .list-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin: 18px 0 10px;
+            border-left: 4px solid var(--primary-color);
+            padding-left: 8px;
+        }
+
+        .data-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .data-item {
+            background: #f9fafb;
+            border: 1px solid var(--border-color);
+            padding: 14px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .data-text {
+            flex-grow: 1;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            white-space: normal;
+        }
+
+        .age-large {
+            font-size: 1.3rem;
+            font-weight: 800;
+            color: var(--primary-color);
+        }
+
+        .event-large {
+            font-size: 1.1rem;
+            color: #111827;
+            font-weight: 500;
+            display: block;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>ライフラインチャートメーカー</h1>
+
+        <div class="layout">
+            <div class="card">
+                <div class="form-group">
+                    <label for="eventInput">1. 出来事</label>
+                    <textarea id="eventInput" placeholder="例: 受験に合格して自信がついた" rows="3"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="emotionSelect">2. 感情スコア (%)</label>
+                    <select id="emotionSelect">
+                        <option value="100">100%</option>
+                        <option value="90">90%</option>
+                        <option value="80">80%</option>
+                        <option value="70">70%</option>
+                        <option value="60">60%</option>
+                        <option value="50">50%</option>
+                        <option value="40">40%</option>
+                        <option value="30">30%</option>
+                        <option value="20">20%</option>
+                        <option value="10">10%</option>
+                        <option value="0" selected>0%</option>
+                        <option value="-10">▲10%</option>
+                        <option value="-20">▲20%</option>
+                        <option value="-30">▲30%</option>
+                        <option value="-40">▲40%</option>
+                        <option value="-50">▲50%</option>
+                        <option value="-60">▲60%</option>
+                        <option value="-70">▲70%</option>
+                        <option value="-80">▲80%</option>
+                        <option value="-90">▲90%</option>
+                        <option value="-100">▲100%</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="ageSelect">3. 年齢</label>
+                    <select id="ageSelect">
+                        <script>
+                            for (let i = 0; i <= 100; i++) {
+                                document.write(`<option value="${i}">${i}歳</option>`);
+                            }
+                        </script>
+                    </select>
+                </div>
+
+                <button id="addButton" onclick="addData()">データを追加</button>
+                <button id="cancelButton" class="btn-secondary" style="display: none;" onclick="cancelEdit()">編集をキャンセル</button>
+
+                <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-color);">
+
+                <div class="form-group">
+                    <label style="margin-bottom: 6px;">データ操作</label>
+                    <button class="btn-secondary" onclick="downloadImage()">チャートと履歴を保存 (JPEG)</button>
+                </div>
+            </div>
+
+            <div class="card" id="outputArea">
+                <div class="chart-container">
+                    <canvas id="chartCanvas"></canvas>
+                </div>
+
+                <div class="list-title">入力した履歴</div>
+                <div class="data-list" id="dataList"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let myChart;
+        let chartData = []; 
+        let editIndex = null;
+
+        // グラフ上のテキストを自動改行してすべて表示するカスタムプラグイン
+        const eventLabelPlugin = {
+            id: 'eventPlugin',
+            afterDatasetsDraw(chart, args, options) {
+                const { ctx, data, scales: { x, y } } = chart;
+                ctx.save();
+                ctx.font = 'bold 11px sans-serif';
+                ctx.fillStyle = '#1e3a8a';
+                ctx.textAlign = 'center';
+
+                const dataset = data.datasets[0];
+                for (let i = 0; i < dataset.data.length; i++) {
+                    const xPos = x.getPixelForValue(i);
+                    const yPos = y.getPixelForValue(dataset.data[i]);
+                    
+                    if (chartData[i] && chartData[i].event) {
+                        const text = chartData[i].event;
+                        
+                        const maxLength = 7;
+                        let lines = [];
+                        for (let j = 0; j < text.length; j += maxLength) {
+                            lines.push(text.substring(j, j + maxLength));
+                        }
+                        
+                        lines.reverse().forEach((line, index) => {
+                            ctx.fillText(line, xPos, yPos - 15 - (index * 13));
+                        });
+                    }
+                }
+                ctx.restore();
+            }
+        };
+
+        const ctx = document.getElementById('chartCanvas').getContext('2d');
+        myChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['初期状態'],
+                datasets: [{
+                    label: '感情の推移',
+                    data: [0],
+                    borderColor: 'transparent', 
+                    backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                    borderWidth: 3,
+                    tension: 0.3,
+                    fill: true,
+                    pointBackgroundColor: 'transparent',
+                    pointRadius: 0,
+                    clip: false 
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: {
+                    padding: {
+                        top: 60, 
+                        bottom: 25,
+                        left: 25,
+                        right: 25
+                    }
+                },
+                scales: {
+                    y: {
+                        min: -125, 
+                        max: 125,
+                        ticks: {
+                            font: { size: 12, weight: 'bold' },
+                            callback: function(value) {
+                                if (value === 100) return '100%';
+                                if (value === 50) return '50%';
+                                if (value === 0) return '0%';
+                                if (value === -50) return '▲50%';
+                                if (value === -100) return '▲100%';
+                                return null;
+                            }
+                        },
+                        grid: {
+                            color: function(context) {
+                                if (context.tick && context.tick.value === 0) return '#000000';
+                                if (Math.abs(context.tick.value) === 100 || Math.abs(context.tick.value) === 50) {
+                                    return 'rgba(0, 0, 0, 0.1)';
+                                }
+                                return 'transparent';
+                            }
+                        }
+                    },
+                    x: {
+                        display: true,
+                        grid: {
+                            display: true,
+                            color: 'rgba(0, 0, 0, 0.05)'
+                        },
+                        ticks: {
+                            display: true,
+                            font: { size: 15, weight: 'bold' },
+                            color: '#000000'
+                        }
+                    }
+                }
+            },
+            plugins: [eventLabelPlugin]
+        });
+
+        function addData() {
+            const eventInput = document.getElementById('eventInput').value.trim();
+            const emotionSelect = parseInt(document.getElementById('emotionSelect').value);
+            const ageSelect = parseInt(document.getElementById('ageSelect').value);
+
+            if (!eventInput) {
+                alert('出来事を入力してください。');
+                return;
+            }
+
+            if (chartData.length === 0) {
+                myChart.data.labels = [];
+                myChart.data.datasets[0].data = [];
+            }
+
+            if (editIndex === null) {
+                chartData.push({ event: eventInput, score: emotionSelect, age: ageSelect });
+            } else {
+                chartData[editIndex] = { event: eventInput, score: emotionSelect, age: ageSelect };
+                cancelEdit();
+            }
+
+            chartData.sort((a, b) => a.age - b.age);
+            updateChart();
+            renderList();
+
+            document.getElementById('eventInput').value = '';
+            document.getElementById('emotionSelect').value = '0';
+            document.getElementById('ageSelect').selectedIndex = 0;
+        }
+
+        function editData(index) {
+            const item = chartData[index];
+            document.getElementById('eventInput').value = item.event;
+            document.getElementById('emotionSelect').value = item.score;
+            document.getElementById('ageSelect').value = item.age;
+
+            editIndex = index;
+            document.getElementById('addButton').textContent = '変更を保存';
+            document.getElementById('cancelButton').style.display = 'block';
+            
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function cancelEdit() {
+            editIndex = null;
+            document.getElementById('addButton').textContent = 'データを追加';
+            document.getElementById('cancelButton').style.display = 'none';
+            document.getElementById('eventInput').value = '';
+            document.getElementById('emotionSelect').value = '0';
+            document.getElementById('ageSelect').selectedIndex = 0;
+        }
+
+        function removeData(index) {
+            if (confirm('このデータを削除してもよろしいですか？')) {
+                chartData.splice(index, 1);
+                
+                if (chartData.length === 0) {
+                    myChart.data.labels = ['初期状態'];
+                    myChart.data.datasets[0].data = [0];
+                    myChart.data.datasets[0].borderColor = 'transparent';
+                    myChart.data.datasets[0].pointBackgroundColor = 'transparent';
+                    myChart.data.datasets[0].pointRadius = 0;
+                    myChart.update();
+                } else {
+                    updateChart();
+                }
+                renderList();
+            }
+        }
+
+        function updateChart() {
+            myChart.data.labels = chartData.map(item => `${item.age}歳`);
+            myChart.data.datasets[0].data = chartData.map(item => item.score);
+            
+            myChart.data.datasets[0].borderColor = '#2563eb';
+            myChart.data.datasets[0].pointBackgroundColor = '#2563eb';
+            myChart.data.datasets[0].pointRadius = 8; 
+            myChart.update();
+        }
+
+        // 【セキュリティ対策】innerHTMLを排除し、textContentを使って安全にHTML要素を組み立てる処理
+        function renderList() {
+            const listContainer = document.getElementById('dataList');
+            listContainer.innerHTML = ''; 
+
+            chartData.forEach((item, i) => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = 'data-item';
+
+                // テキストを表示するための器を作成
+                const dataTextDiv = document.createElement('div');
+                dataTextDiv.className = 'data-text';
+
+                // 年齢要素（安全に文字を設定）
+                const ageSpan = document.createElement('span');
+                ageSpan.className = 'age-large';
+                ageSpan.textContent = `${item.age}歳`;
+
+                // 感情スコア要素
+                const scoreSpan = document.createElement('span');
+                scoreSpan.style.fontSize = '1.05rem';
+                scoreSpan.style.fontWeight = 'bold';
+                scoreSpan.style.color = '#4b5563';
+                scoreSpan.textContent = ` (感情: ${item.score >= 0 ? '' : '▲'}${Math.abs(item.score)}%)`;
+
+                const br = document.createElement('br');
+
+                // 出来事要素（textContentを使用するため、スクリプトが入力されても無効化されます）
+                const eventSpan = document.createElement('span');
+                eventSpan.className = 'event-large';
+                eventSpan.textContent = item.event; 
+
+                // テキストエリアを組み立て
+                dataTextDiv.appendChild(ageSpan);
+                dataTextDiv.appendChild(scoreSpan);
+                dataTextDiv.appendChild(br);
+                dataTextDiv.appendChild(eventSpan);
+
+                // 操作ボタンエリアの組み立て
+                const btnGroup = document.createElement('div');
+                btnGroup.className = 'button-group-small';
+                
+                const editBtn = document.createElement('button');
+                editBtn.className = 'btn-edit';
+                editBtn.textContent = '修正';
+                editBtn.onclick = () => editData(i);
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'btn-danger';
+                deleteBtn.textContent = '削除';
+                deleteBtn.onclick = () => removeData(i);
+
+                btnGroup.appendChild(editBtn);
+                btnGroup.appendChild(deleteBtn);
+
+                // 全体を合体させて画面に追加
+                itemDiv.appendChild(dataTextDiv);
+                itemDiv.appendChild(btnGroup);
+                listContainer.appendChild(itemDiv);
+            });
+        }
+
+        function downloadImage() {
+            if (chartData.length === 0) {
+                alert('保存するデータがありません。');
+                return;
+            }
+
+            const outputArea = document.getElementById('outputArea');
+
+            html2canvas(outputArea, {
+                scale: 2, 
+                backgroundColor: '#ffffff', 
+                useCORS: true 
+            }).then(canvas => {
+                const imageURI = canvas.toDataURL('image/jpeg', 0.95);
+                const downloadAnchor = document.createElement('a');
+                downloadAnchor.href = imageURI;
+                downloadAnchor.download = 'lifeline_chart.jpeg';
+                document.body.appendChild(downloadAnchor);
+                downloadAnchor.click();
+                downloadAnchor.remove();
+            }).catch(err => {
+                console.error('画像の生成に失敗しました:', err);
+                alert('画像の保存に失敗しました。');
+            });
+        }
+    </script>
+</body>
+</html>
